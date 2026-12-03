@@ -122,7 +122,8 @@ async function checkEmail(sendTo) {
         'Gmail needs an App Password (not your normal password), with 2-Step Verification on. SMTP_USER is your full Gmail address.',
       ESOCKET:
         'Port or security mismatch: use port 465 with SMTP_SECURE=true, or 587 with SMTP_SECURE=false.',
-      ETIMEDOUT: 'The network blocked the connection. Try port 587 with SMTP_SECURE=false.',
+      ETIMEDOUT:
+        'The network blocked the connection. Try port 587 with SMTP_SECURE=false (or 2525 with Brevo).',
       ECONNECTION: 'Could not connect. Check SMTP_HOST and the port.',
       ENOTFOUND:
         'The host name was not found. Check SMTP_HOST (smtp.gmail.com) and your internet connection.',

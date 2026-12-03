@@ -31,15 +31,17 @@ services:
         sync: false
       - key: CLOUDINARY_FOLDER
         value: urban-services
+      # Render's free plan blocks the usual mail ports (25, 465, 587), so email goes
+      # through Brevo's SMTP relay on port 2525. See docs/LOCAL_SETUP.md, section 6.
       - key: SMTP_HOST
-        sync: false
+        value: smtp-relay.brevo.com
       - key: SMTP_PORT
-        value: 465
+        value: 2525
       - key: SMTP_SECURE
-        value: true
+        value: false
       - key: SMTP_USER
-        sync: false
+        sync: false # Brevo SMTP login, like 9a1b2c001@smtp-brevo.com
       - key: SMTP_PASS
-        sync: false
+        sync: false # Brevo SMTP key (not the API key)
       - key: MAIL_FROM
-        sync: false
+        sync: false # "Urban Services <the sender you verified in Brevo>"
