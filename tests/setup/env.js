@@ -5,4 +5,5 @@ process.env.AUTH_RATE_LIMIT_MAX = '10000';
 process.env.CORS_ORIGINS = 'http://localhost:3000';
 // Make sure tests never touch real email or Cloudinary accounts.
 process.env.SMTP_HOST = '';
+process.env.GMAIL_REFRESH_TOKEN = '';
 process.env.CLOUDINARY_CLOUD_NAME = '';

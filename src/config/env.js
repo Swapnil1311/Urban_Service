@@ -35,6 +35,10 @@ const schema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   MAIL_FROM: z.string().default('Urban Services <no-reply@urbanservices.local>'),
+  // Gmail API (HTTPS). Used instead of SMTP when all three are set. See docs/LOCAL_SETUP.md.
+  GMAIL_CLIENT_ID: z.string().optional(),
+  GMAIL_CLIENT_SECRET: z.string().optional(),
+  GMAIL_REFRESH_TOKEN: z.string().optional(),
 
   OTP_TTL_MINUTES: z.coerce.number().int().positive().default(10),
   OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
@@ -76,13 +80,29 @@ const config = Object.freeze({
     ),
   },
   mail: {
+    // gmail-api: send over HTTPS (works on hosts that block mail ports, like Render's free plan)
+    // smtp:      any SMTP server (e.g. Gmail with an App Password)
+    // console:   nothing set; emails are printed in the terminal
+    provider:
+      env.GMAIL_CLIENT_ID && env.GMAIL_CLIENT_SECRET && env.GMAIL_REFRESH_TOKEN
+        ? 'gmail-api'
+        : env.SMTP_HOST
+          ? 'smtp'
+          : 'console',
+    gmail: {
+      clientId: env.GMAIL_CLIENT_ID,
+      clientSecret: env.GMAIL_CLIENT_SECRET,
+      refreshToken: env.GMAIL_REFRESH_TOKEN,
+    },
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
     secure: env.SMTP_SECURE,
     user: env.SMTP_USER,
     pass: env.SMTP_PASS,
     from: env.MAIL_FROM,
-    enabled: Boolean(env.SMTP_HOST),
+    get enabled() {
+      return this.provider !== 'console';
+    },
   },
   otp: { ttlMinutes: env.OTP_TTL_MINUTES, maxAttempts: env.OTP_MAX_ATTEMPTS },
   authRateLimitMax: env.AUTH_RATE_LIMIT_MAX,

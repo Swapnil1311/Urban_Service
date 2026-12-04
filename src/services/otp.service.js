@@ -20,16 +20,19 @@ async function createOtp(email, purpose) {
 }
 
 /**
- * Checks a code. Returns true once, then the code is gone.
- * Wrong guesses are counted, and the code is destroyed after too many.
+ * Checks a code. Wrong guesses are counted, and the code is destroyed after too many.
+ *
+ * By default a correct code is used up at once. With { consume: false } it is kept, so the
+ * caller can still reject the request (e.g. "pick a different password") and let the person
+ * try again with the same code; the caller then calls consumeOtp() when the action succeeds.
  */
-async function verifyOtp(email, purpose, code) {
+async function verifyOtp(email, purpose, code, { consume = true } = {}) {
   const otp = await Otp.findOne({ email, purpose });
   if (!otp || otp.expiresAt <= new Date()) return false;
 
   const matches = await bcrypt.compare(code, otp.codeHash);
   if (matches) {
-    await otp.deleteOne();
+    if (consume) await otp.deleteOne();
     return true;
   }
 
@@ -39,4 +42,13 @@ async function verifyOtp(email, purpose, code) {
   return false;
 }
 
-module.exports = { createOtp, verifyOtp };
+/**
+ * Uses up a verified code. Returns false if it was already used (two requests at once),
+ * so only one of them can go ahead.
+ */
+async function consumeOtp(email, purpose) {
+  const { deletedCount } = await Otp.deleteOne({ email, purpose });
+  return deletedCount === 1;
+}
+
+module.exports = { createOtp, verifyOtp, consumeOtp };

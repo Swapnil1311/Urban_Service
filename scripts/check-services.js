@@ -2,7 +2,7 @@
  * Checks the outside services in `.env` one by one, without starting the API:
  *   MongoDB     connects and pings
  *   Cloudinary  pings, uploads a 1x1 test image, then deletes it
- *   Email       logs in to the SMTP server (and sends a test email with --send)
+ *   Email       Gmail API: signs in; SMTP: logs in to the server (--send also sends a test)
  *
  * Usage:
  *   npm run check:services
@@ -12,6 +12,7 @@ const mongoose = require('mongoose');
 const nodemailer = require('nodemailer');
 const { v2: cloudinary } = require('cloudinary');
 const config = require('../src/config/env');
+const { getAccessToken, sendWithGmail } = require('../src/services/gmail.service');
 
 // A transparent 1x1 PNG, small enough to upload and delete in a second.
 const TEST_PNG = Buffer.from(
@@ -87,10 +88,46 @@ async function checkCloudinary() {
   }
 }
 
+const TEST_MESSAGE = {
+  subject: 'Urban Services: test email',
+  text: 'If you can read this, the email settings in your .env work.',
+};
+
+async function checkGmailApi(sendTo) {
+  const { gmail, from } = config.mail;
+  try {
+    await getAccessToken(gmail);
+    if (!sendTo) {
+      report(
+        'Email',
+        'OK',
+        'Gmail API sign-in works. Add "-- --send you@example.com" to send a test',
+      );
+      return;
+    }
+    await sendWithGmail(gmail, { from, to: sendTo, ...TEST_MESSAGE });
+    report('Email', 'OK', `Gmail API: test email sent to ${sendTo} (check spam too)`);
+  } catch (error) {
+    const hint =
+      error.status === 403
+        ? 'Is the Gmail API enabled in Google Cloud (APIs & Services > Library)?'
+        : 'Check GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET and GMAIL_REFRESH_TOKEN.';
+    report('Email', 'FAILED', `${error.message}\n          ${hint}`);
+  }
+}
+
 async function checkEmail(sendTo) {
-  const { host, port, secure, user, pass, from, enabled } = config.mail;
-  if (!enabled) {
-    report('Email', 'SKIPPED', 'SMTP_HOST is empty, so emails are printed to the console instead');
+  const { host, port, secure, user, pass, from, provider } = config.mail;
+  if (provider === 'gmail-api') {
+    await checkGmailApi(sendTo);
+    return;
+  }
+  if (provider === 'console') {
+    report(
+      'Email',
+      'SKIPPED',
+      'no Gmail API or SMTP settings, so emails are printed to the console',
+    );
     return;
   }
   const transporter = nodemailer.createTransport({
@@ -112,8 +149,7 @@ async function checkEmail(sendTo) {
     await transporter.sendMail({
       from,
       to: sendTo,
-      subject: 'Urban Services: test email',
-      text: 'If you can read this, the email settings in your .env work.',
+      ...TEST_MESSAGE,
     });
     report('Email', 'OK', `test email sent to ${sendTo} (check spam too)`);
   } catch (error) {
@@ -122,7 +158,8 @@ async function checkEmail(sendTo) {
         'Gmail needs an App Password (not your normal password), with 2-Step Verification on. SMTP_USER is your full Gmail address.',
       ESOCKET:
         'Port or security mismatch: use port 465 with SMTP_SECURE=true, or 587 with SMTP_SECURE=false.',
-      ETIMEDOUT: 'The network blocked the connection. Try port 587 with SMTP_SECURE=false.',
+      ETIMEDOUT:
+        "The network blocked the connection. Try port 587 with SMTP_SECURE=false. On Render's free plan SMTP is always blocked: use the Gmail API.",
       ECONNECTION: 'Could not connect. Check SMTP_HOST and the port.',
       ENOTFOUND:
         'The host name was not found. Check SMTP_HOST (smtp.gmail.com) and your internet connection.',
@@ -130,7 +167,7 @@ async function checkEmail(sendTo) {
     report(
       'Email',
       'FAILED',
-      `${error.message}\n          ${hints[error.code] || 'Check the SMTP_* values.'}`,
+      `${error.message}\n          ${hints[/ETIMEDOUT/.test(error.message) ? 'ETIMEDOUT' : error.code] || 'Check the SMTP_* values.'}`,
     );
   } finally {
     transporter.close();

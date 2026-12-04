@@ -4,7 +4,7 @@
  *
  * Usage:
  *   npm run email:preview
- *   npm run email:preview -- --send you@example.com     (needs SMTP_* in .env)
+ *   npm run email:preview -- --send you@example.com     (needs GMAIL_* or SMTP_* in .env)
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -47,7 +47,7 @@ async function main() {
   const to = process.argv[sendIndex + 1];
   if (!to) throw new Error('Usage: npm run email:preview -- --send you@example.com');
   if (!config.mail.enabled)
-    throw new Error('Set SMTP_HOST and the other SMTP_* values in .env first');
+    throw new Error('Set up the Gmail API (GMAIL_*) or SMTP_* values in .env first');
 
   const { sendMail } = require('../src/services/mail.service');
   for (const mail of Object.values(samples)) {

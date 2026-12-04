@@ -195,7 +195,98 @@ more than this project needs.
 
 ---
 
-## 6. When something fails
+## 6. Emails on Render: Gmail API
+
+Render's **free** plan blocks the email ports (25, 465 and 587), so the Gmail App Password from
+section 5 only works on your computer. For Render, the API sends through the **Gmail API**:
+the same Gmail account, over normal HTTPS. It is free (about 500 emails a day), needs no domain,
+and the emails really come from your Gmail, so they land in the inbox.
+
+When `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and `GMAIL_REFRESH_TOKEN` are all set, the API uses
+the Gmail API and ignores the `SMTP_*` values. You set it up once, in about 15 minutes.
+
+### See the problem on your computer first (optional)
+
+These commands block the email ports on your computer the same way Render does:
+
+```bash
+npm run check:render -- --send your-personal@gmail.com    # with only SMTP_*: fails like on Render
+npm run dev:render                                        # the API, Render-style
+```
+
+Once the Gmail API is set up below, the same commands succeed, so they will on Render too.
+
+### Create the Google Cloud project
+
+1. Open https://console.cloud.google.com and sign in with the Gmail account that will send the
+   emails. Accept the terms if asked.
+2. Project picker (top left) → **New project** → name `Urban Services` → **Create**, then select it.
+3. **APIs & Services → Library** → search **Gmail API** → **Enable**.
+
+### Set up the sign-in screen
+
+1. Open **Google Auth Platform** (search it in the top bar) → **Get started**.
+2. App name `Urban Services`, support email: your Gmail → **Next**.
+3. Audience: **External** → **Next**. Contact email: your Gmail → **Next** → agree → **Create**.
+4. **Branding**: check that app name, user support email and developer contact email are filled
+   in → **Save**. Do not upload a logo (a logo makes Google review the app first).
+5. **Audience** → **Publish app** → **Confirm**, so it shows **In production**.
+   This matters: while it says "Testing", Google cancels the token after 7 days and emails stop.
+   You do not need Google's verification; it is only you signing in.
+
+### Create the client
+
+1. **Clients** → **Create client**.
+2. Application type: **Desktop app**, name `Urban Services API` → **Create**.
+3. Copy the **Client ID** and **Client secret** (or download the JSON).
+
+### Get the refresh token (on your computer)
+
+Put the client in `Urban_Service/.env`, with your Gmail address as the sender:
+
+```bash
+MAIL_FROM="Urban Services <yourname@gmail.com>"
+GMAIL_CLIENT_ID=1234567890-abc.apps.googleusercontent.com
+GMAIL_CLIENT_SECRET=GOCSPX-...
+```
+
+Then run:
+
+```bash
+npm run gmail:auth
+```
+
+1. Open the link it prints, and sign in with the **same** Gmail as in `MAIL_FROM`.
+2. Google says "Google hasn't verified this app": click **Advanced** → **Go to Urban Services
+   (unsafe)**. It is your own app, so this is expected.
+3. Allow **Send email on your behalf** → **Continue**. The tab says "Done".
+4. The terminal prints `GMAIL_REFRESH_TOKEN=...`. Add that line to `.env`.
+
+The token can only **send** email as you: it cannot read your inbox. Keep it secret anyway.
+
+### Test it, Render-style
+
+```bash
+npm run check:render -- --send your-personal@gmail.com          # "Gmail API: test email sent"
+npm run email:preview:render -- --send your-personal@gmail.com  # the three designed emails
+```
+
+Then run the whole app the Render way: `npm run dev:render` here, `npm run dev` in the web app,
+sign up with a real address and use "Forgot password". The API terminal prints
+`sent "..." via Gmail API` for each email.
+
+### Put it on Render
+
+In the service's **Environment** tab, set `MAIL_FROM`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`
+and `GMAIL_REFRESH_TOKEN` to the same values, then **Save, rebuild and deploy**. You can delete
+any `SMTP_*` values there; they are not used. Sign up with a real address on the live site to test.
+
+To stop the app sending as you at any time: https://myaccount.google.com/permissions → Urban
+Services → **Delete all connections**. Run `npm run gmail:auth` again to get a new token.
+
+---
+
+## 7. When something fails
 
 | You see                                                  | Fix                                                                                             |
 | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -205,13 +296,16 @@ more than this project needs.
 | Cloudinary `Invalid api_key` / `401`                     | Key and secret are not a pair, or the key was deactivated                                       |
 | Email `EAUTH` / `535 Username and Password not accepted` | Use the App Password (no spaces), with 2-Step Verification on                                   |
 | Email `ETIMEDOUT`                                        | Your network blocks port 465: use `SMTP_PORT=587` and `SMTP_SECURE=false`                       |
+| Email works locally but not on Render                    | Render's free plan blocks the SMTP ports: use the Gmail API (section 6)                         |
+| Gmail API `invalid_grant`                                | Token revoked, or the app was in "Testing" (7 days): publish it, run `npm run gmail:auth` again |
+| Gmail API `403` / "has not been used in project"         | Enable the Gmail API in that Google Cloud project (APIs & Services → Library)                   |
 | Web app: "Cannot reach the server"                       | The API is not running, or `VITE_API_URL` is wrong (restart `npm run dev` after editing `.env`) |
 | Browser console: CORS error                              | `CORS_ORIGINS` in the API's `.env` must include `http://localhost:3000`                         |
 | Port 3000 or 4000 already in use                         | Stop the other process, or change `PORT` (API) / `server.port` in `vite.config.js`              |
 
 ---
 
-## 7. Keep the keys safe
+## 8. Keep the keys safe
 
 - `.env` is in `.gitignore` in both projects. Run `git status` before every commit and make sure
   `.env` is not listed.

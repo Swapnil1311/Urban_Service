@@ -116,6 +116,13 @@ describe('profile', () => {
       .send({ currentPassword: 'nope', newPassword: 'NewPassw0rd' });
     expect(wrong.status).toBe(400);
 
+    const same = await api()
+      .patch('/api/auth/me/password')
+      .set(auth)
+      .send({ currentPassword: 'Passw0rd!', newPassword: 'Passw0rd!' });
+    expect(same.status).toBe(400);
+    expect(same.body.details[0].field).toBe('body.newPassword');
+
     const ok = await api()
       .patch('/api/auth/me/password')
       .set(auth)
@@ -157,6 +164,36 @@ describe('forgot and reset password', () => {
       .post('/api/auth/login')
       .send({ email: user.email, password: 'Brand3wPass' });
     expect(login.status).toBe(200);
+  });
+
+  test('the new password must differ from the current one; the code still works after', async () => {
+    const { user } = await createAccount('customer');
+    await api().post('/api/auth/forgot-password').send({ email: user.email });
+    const code = lastCode();
+
+    const same = await api()
+      .post('/api/auth/reset-password')
+      .send({ email: user.email, otp: code, newPassword: 'Passw0rd!' });
+    expect(same.status).toBe(400);
+    expect(same.body.details).toEqual([expect.objectContaining({ field: 'body.newPassword' })]);
+
+    // Same code, different password: works, so no second email is needed.
+    const different = await api()
+      .post('/api/auth/reset-password')
+      .send({ email: user.email, otp: code, newPassword: 'Brand3wPass' });
+    expect(different.status).toBe(200);
+  });
+
+  test('with a wrong code, the same-password check is not revealed', async () => {
+    const { user } = await createAccount('customer');
+    await api().post('/api/auth/forgot-password').send({ email: user.email });
+    const wrong = lastCode() === '000000' ? '111111' : '000000';
+
+    const res = await api()
+      .post('/api/auth/reset-password')
+      .send({ email: user.email, otp: wrong, newPassword: 'Passw0rd!' });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('The code is invalid or has expired');
   });
 
   test('unknown emails get the same response and no email is sent', async () => {

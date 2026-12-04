@@ -1,37 +1,43 @@
 const nodemailer = require('nodemailer');
 const config = require('../config/env');
 const logger = require('../utils/logger');
+const { sendWithGmail } = require('./gmail.service');
 
 let transporter;
 
 /**
- * Real SMTP when SMTP_HOST is set. Otherwise a "JSON transport" that sends
- * nothing and logs the message, so local development works with no email account.
+ * SMTP when SMTP_HOST is set. Otherwise a "JSON transport" that sends nothing,
+ * so local development works with no email account (the message is logged instead).
+ * Not used when the Gmail API is configured.
  */
 function getTransporter() {
   if (transporter) return transporter;
-  transporter = config.mail.enabled
-    ? nodemailer.createTransport({
-        host: config.mail.host,
-        port: config.mail.port,
-        secure: config.mail.secure,
-        auth: config.mail.user ? { user: config.mail.user, pass: config.mail.pass } : undefined,
-      })
-    : nodemailer.createTransport({ jsonTransport: true });
+  transporter =
+    config.mail.provider === 'smtp'
+      ? nodemailer.createTransport({
+          host: config.mail.host,
+          port: config.mail.port,
+          secure: config.mail.secure,
+          auth: config.mail.user ? { user: config.mail.user, pass: config.mail.pass } : undefined,
+        })
+      : nodemailer.createTransport({ jsonTransport: true });
   return transporter;
 }
 
 async function sendMail({ to, subject, text, html, attachments }) {
-  const info = await getTransporter().sendMail({
-    from: config.mail.from,
-    to,
-    subject,
-    text,
-    html,
-    attachments,
-  });
-  if (!config.mail.enabled) {
+  const message = { from: config.mail.from, to, subject, text, html, attachments };
+
+  if (config.mail.provider === 'gmail-api') {
+    const info = await sendWithGmail(config.mail.gmail, message);
+    logger.info(`[mail] sent "${subject}" to ${to} via Gmail API`);
+    return info;
+  }
+
+  const info = await getTransporter().sendMail(message);
+  if (config.mail.provider === 'console') {
     logger.info(`[mail:dev] to=${to} subject="${subject}"\n${text}`);
+  } else {
+    logger.info(`[mail] sent "${subject}" to ${to} via SMTP`);
   }
   return info;
 }

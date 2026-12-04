@@ -5,8 +5,17 @@ const config = require('../config/env');
 const { sendSuccess } = require('../utils/response');
 const { signAccessToken } = require('../services/token.service');
 const { sendMailInBackground, templates } = require('../services/mail.service');
-const { createOtp, verifyOtp } = require('../services/otp.service');
+const { createOtp, verifyOtp, consumeOtp } = require('../services/otp.service');
 const { OTP_PURPOSE } = require('../constants');
+
+/** A 400 that the web app shows under the "New password" field. */
+const samePasswordError = () =>
+  ApiError.badRequest('Choose a new password', [
+    {
+      field: 'body.newPassword',
+      message: 'This is your current password. Choose a different one.',
+    },
+  ]);
 
 // Compared against when the email does not exist, so a wrong email and a
 // wrong password take the same time (prevents discovering registered emails).
@@ -64,6 +73,7 @@ async function changePassword(req, res) {
   if (!(await user.comparePassword(currentPassword))) {
     throw ApiError.badRequest('Current password is incorrect');
   }
+  if (newPassword === currentPassword) throw samePasswordError();
   user.password = newPassword;
   await user.save();
   sendSuccess(res, { message: 'Password changed' });
@@ -92,12 +102,18 @@ async function forgotPassword(req, res) {
 async function resetPassword(req, res) {
   const { email, otp, newPassword } = req.valid.body;
 
-  const valid = await verifyOtp(email, OTP_PURPOSE.PASSWORD_RESET, otp);
-  const user = valid ? await User.findOne({ email }) : null;
-  if (!user) {
-    throw ApiError.badRequest('The code is invalid or has expired');
-  }
+  const invalid = () => ApiError.badRequest('The code is invalid or has expired');
 
+  // The code is checked FIRST. Comparing passwords before that would let anyone test
+  // guesses of someone's current password without their code.
+  const valid = await verifyOtp(email, OTP_PURPOSE.PASSWORD_RESET, otp, { consume: false });
+  const user = valid ? await User.findOne({ email }).select('+password') : null;
+  if (!user) throw invalid();
+
+  // The code is kept, so the person can pick another password without a new email.
+  if (await user.comparePassword(newPassword)) throw samePasswordError();
+
+  if (!(await consumeOtp(email, OTP_PURPOSE.PASSWORD_RESET))) throw invalid();
   user.password = newPassword;
   await user.save();
   sendSuccess(res, { message: 'Password reset. You can now log in.' });
