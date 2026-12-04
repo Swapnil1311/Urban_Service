@@ -195,61 +195,7 @@ more than this project needs.
 
 ---
 
-## 6. Emails on Render: Brevo
-
-Render's **free** plan blocks the usual email ports (25, 465 and 587), so Gmail cannot send from
-there: emails time out and never arrive. Brevo (free: 300 emails a day) accepts port **2525**,
-which Render does not block. The code stays the same; only the `SMTP_*` settings change.
-
-You can keep using Gmail on your own computer, and use Brevo on Render. Or use Brevo in both.
-
-### Create the account and verify a sender
-
-1. Sign up at https://www.brevo.com (free plan). Fill in the profile it asks for.
-2. Go to **Senders, domains & dedicated IPs → Senders → Add a sender**. Use the Gmail address
-   you want emails to come from, and click the link Brevo emails to it.
-
-### Get the SMTP login and key
-
-1. Open **SMTP & API** (top-right menu → **SMTP & API**, or
-   https://app.brevo.com/settings/keys/smtp) → the **SMTP** tab.
-2. Copy the **Login**. It looks like `9a1b2c001@smtp-brevo.com`; it is not your account email.
-3. Click **Generate a new SMTP key**, name it `Urban Services`, and copy the key. It is shown once.
-   Use the **SMTP key**, not an API key: the API key does not work as a password.
-
-If the page says SMTP is not active yet, new accounts are sometimes reviewed first. Brevo emails
-you when it is ready (usually within a day), or you can ask their support to activate it.
-
-### Test it on your computer
-
-In `Urban_Service/.env`:
-
-```bash
-SMTP_HOST=smtp-relay.brevo.com
-SMTP_PORT=2525
-SMTP_SECURE=false
-SMTP_USER=9a1b2c001@smtp-brevo.com
-SMTP_PASS=your-brevo-smtp-key
-MAIL_FROM="Urban Services <the-sender-you-verified@gmail.com>"
-```
-
-```bash
-npm run check:services -- --send your-personal@gmail.com
-npm run email:preview -- --send your-personal@gmail.com     # the three designed emails
-```
-
-### Put it on Render
-
-`render.yaml` already sets `SMTP_HOST`, `SMTP_PORT=2525` and `SMTP_SECURE=false`. In the
-service's **Environment** tab, set `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` to the same values,
-then **Save, rebuild and deploy**. Sign up with a real address on the live site to test.
-
-Emails sent "from" a Gmail address through another service can land in **spam** at first. Mark
-the first one as "Not spam"; using your own domain in Brevo later fixes this for good.
-
----
-
-## 7. When something fails
+## 6. When something fails
 
 | You see                                                  | Fix                                                                                             |
 | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -258,15 +204,14 @@ the first one as "Not spam"; using your own domain in Brevo later fixes this for
 | MongoDB `bad auth` / timeout (Atlas)                     | Wrong user or password in the URI, or your IP is not in Network Access                          |
 | Cloudinary `Invalid api_key` / `401`                     | Key and secret are not a pair, or the key was deactivated                                       |
 | Email `EAUTH` / `535 Username and Password not accepted` | Use the App Password (no spaces), with 2-Step Verification on                                   |
-| Email `ETIMEDOUT`                                        | Your network blocks port 465: use `SMTP_PORT=587` and `SMTP_SECURE=false` (Brevo: 2525)         |
-| Email works locally but not on Render                    | Render's free plan blocks Gmail's ports: use Brevo (section 6)                                  |
+| Email `ETIMEDOUT`                                        | Your network blocks port 465: use `SMTP_PORT=587` and `SMTP_SECURE=false`                       |
 | Web app: "Cannot reach the server"                       | The API is not running, or `VITE_API_URL` is wrong (restart `npm run dev` after editing `.env`) |
 | Browser console: CORS error                              | `CORS_ORIGINS` in the API's `.env` must include `http://localhost:3000`                         |
 | Port 3000 or 4000 already in use                         | Stop the other process, or change `PORT` (API) / `server.port` in `vite.config.js`              |
 
 ---
 
-## 8. Keep the keys safe
+## 7. Keep the keys safe
 
 - `.env` is in `.gitignore` in both projects. Run `git status` before every commit and make sure
   `.env` is not listed.
